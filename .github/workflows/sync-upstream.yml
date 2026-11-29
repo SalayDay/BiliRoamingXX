@@ -1,0 +1,178 @@
+name: Sync upstream
+
+# 每天定时把上游仓库的新提交合并进本 fork。
+# 用 merge 而不是强制 reset：本 fork 自己的改动会被保留，不会丢。
+on:
+  schedule:
+    # cron 使用 UTC。20:10 UTC = 北京时间次日 04:10
+    - cron: '10 20 * * *'
+  workflow_dispatch:
+
+# 最小权限：推送代码 + 冲突时开 issue 通知
+permissions:
+  contents: write
+  issues: write
+
+# 同一时间只跑一个同步任务，避免两次运行互相踩踏
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+env:
+  # ===================== 配置区：换上游只改这三行 =====================
+  # 真正的上游项目（BiliRoamingX 官方仓库，非 fork）
+  UPSTREAM_REPO: BiliRoamingX/BiliRoamingX
+  UPSTREAM_BRANCH: main
+  # 你的 fork 里用来接收同步的分支（本仓库默认分支就是 test）
+  TARGET_BRANCH: test
+  #
+  # 想跟随 sti-233 的仓库，把上面三行换成：
+  #   UPSTREAM_REPO: sti-233/BiliRoamingX
+  #   UPSTREAM_BRANCH: test    # = 官方 main 的镜像，内容完全一致
+  #   UPSTREAM_BRANCH: main    # 含 sti-233 自己的 6 个改进提交
+  # ====================================================================
+
+jobs:
+  sync:
+    name: Merge upstream into ${{ github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # 需要完整历史才能正确 merge
+
+      - name: Configure git
+        run: |
+          set -euo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Verify push permission
+        run: |
+          set -euo pipefail
+          # --dry-run 不会真的写入，只验证 GITHUB_TOKEN 是否有推送权限
+          if ! git push --dry-run origin "HEAD:refs/heads/${TARGET_BRANCH}"; then
+            echo "::error::GITHUB_TOKEN 没有推送权限。请到 Settings → Actions → General → Workflow permissions 选择 “Read and write permissions”，然后重跑本任务。"
+            exit 1
+          fi
+
+      - name: Fetch upstream
+        run: |
+          set -euo pipefail
+          git checkout -B "$TARGET_BRANCH" "origin/$TARGET_BRANCH"
+          git remote remove upstream >/dev/null 2>&1 || true
+          git remote add upstream "https://github.com/${UPSTREAM_REPO}.git"
+          if ! git fetch --no-tags --prune upstream "$UPSTREAM_BRANCH"; then
+            echo "::error::无法获取上游 ${UPSTREAM_REPO}/${UPSTREAM_BRANCH}（仓库改名 / 删除 / 转私有？）"
+            exit 1
+          fi
+          echo "upstream_sha=$(git rev-parse "upstream/${UPSTREAM_BRANCH}")" >> "$GITHUB_OUTPUT"
+        id: fetch
+
+      - name: Merge and push
+        id: sync
+        run: |
+          set -euo pipefail
+          UP="upstream/${UPSTREAM_BRANCH}"
+          BEHIND=$(git rev-list --count "HEAD..${UP}")
+          AHEAD=$(git rev-list --count "${UP}..HEAD")
+
+          {
+            echo "behind=$BEHIND"
+            echo "ahead=$AHEAD"
+            echo "conflict=false"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## 上游同步"
+            echo ""
+            echo "| 项目 | 值 |"
+            echo "| --- | --- |"
+            echo "| 上游 | \`${UPSTREAM_REPO}:${UPSTREAM_BRANCH}\` |"
+            echo "| 目标分支 | \`${TARGET_BRANCH}\` |"
+            echo "| 落后上游提交 | ${BEHIND} |"
+            echo "| 本 fork 独有提交 | ${AHEAD} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$BEHIND" -eq 0 ]; then
+            echo "::notice::已与上游一致，无需同步"
+            echo "merged=0" >> "$GITHUB_OUTPUT"
+            echo "| 结果 | 已是最新 |" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          echo "本次将合并 ${BEHIND} 个上游提交："
+          git log --oneline --no-decorate -n 30 "HEAD..${UP}"
+
+          if ! git merge --no-edit --log "$UP"; then
+            git merge --abort >/dev/null 2>&1 || true
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+            echo "::error::合并冲突，已中止，未推送。请手动合并上游后重跑。"
+            exit 1
+          fi
+
+          MERGED=$(git rev-list --count "origin/${TARGET_BRANCH}..HEAD")
+          echo "merged=$MERGED" >> "$GITHUB_OUTPUT"
+
+          # 推送被拒通常是对端刚好有新提交，先合并远端再重试
+          attempt=1
+          until git push origin "HEAD:refs/heads/${TARGET_BRANCH}"; do
+            if [ "$attempt" -ge 3 ]; then
+              echo "::error::推送失败（已重试 3 次）"
+              exit 1
+            fi
+            echo "推送被拒绝，第 ${attempt} 次重试…"
+            attempt=$((attempt + 1))
+            git fetch origin "$TARGET_BRANCH"
+            if ! git merge --no-edit "origin/${TARGET_BRANCH}"; then
+              git merge --abort >/dev/null 2>&1 || true
+              echo "conflict=true" >> "$GITHUB_OUTPUT"
+              echo "::error::与远端 ${TARGET_BRANCH} 合并冲突，已中止。"
+              exit 1
+            fi
+            sleep 5
+          done
+
+          echo "merged_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          {
+            echo "| 结果 | 已合并并推送 ${MERGED} 个提交 |"
+            echo "| 新 HEAD | \`$(git rev-parse --short HEAD)\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report conflict as issue
+        if: failure() && steps.sync.outputs.conflict == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TITLE="上游同步冲突：${UPSTREAM_REPO}:${UPSTREAM_BRANCH} → ${TARGET_BRANCH}"
+          BODY="$(cat <<EOF
+          自动同步任务在合并 \`${UPSTREAM_REPO}\` 的 \`${UPSTREAM_BRANCH}\` 分支时发生冲突，已中止，**未推送任何内容**。
+
+          运行记录：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+          手动处理（在 \`${TARGET_BRANCH}\` 分支上）：
+
+          \`\`\`bash
+          git remote add upstream https://github.com/${UPSTREAM_REPO}.git
+          git fetch upstream ${UPSTREAM_BRANCH}
+          git merge upstream/${UPSTREAM_BRANCH}   # 解决冲突后 commit
+          git push origin ${TARGET_BRANCH}
+          \`\`\`
+
+          解决并推送后，定时任务会恢复正常；本 issue 可以关闭。
+          EOF
+          )"
+          EXISTING=$(gh issue list --state open --limit 100 --json number,title \
+            --jq "[.[] | select(.title == \"${TITLE}\")][0].number" || true)
+          if [ -n "${EXISTING:-}" ] && [ "$EXISTING" != "null" ]; then
+            gh issue comment "$EXISTING" --body "$BODY"
+            echo "::notice::已在 issue #${EXISTING} 追加冲突记录"
+          else
+            gh issue create --title "$TITLE" --body "$BODY"
+            echo "::notice::已创建冲突 issue"
+          fi
