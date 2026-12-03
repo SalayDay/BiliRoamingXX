@@ -110,7 +110,8 @@ object SubtitleImportSavePatch {
                 subtitle.addSubtitles(newSubtitle)
                 interactLayerService.callMethod(setDmViewReplyMethod, newDmViewReply)
                 interactLayerService.callMethod(loadSubtitleMethod, newSubtitle, null)
-                interactLayerService.callMethod(recordSelectedSubtitleMethod, false)
+                // 9.21.0: recordSelectedSubtitle(Z,Z,Z)V - main / vice / bilingual
+                interactLayerService.callMethod(recordSelectedSubtitleMethod, false, false, false)
                 widgetService.callMethod(hideWidgetMethod, widget.getField(widgetTokenField))
                 Utils.runOnMainThread(800L) {
                     val gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL

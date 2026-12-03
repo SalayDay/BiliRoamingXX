@@ -2,13 +2,15 @@ package app.revanced.patches.bilibili.video.subtitle.fingerprints
 
 import app.revanced.patcher.fingerprint.MethodFingerprint
 
+/**
+ * 9.21.0 renamed the four AB keys into a real API: InteractLayerService.recordSelectedSubtitle
+ * now takes three booleans (main/vice/bilingual selection).
+ */
 object RecordSelectedSubtitleFingerprint : MethodFingerprint(
-    strings = listOf(
-        "danmaku_subtitle_multi",
-        "danmaku_subtitle_lan_main",
-        "danmaku_subtitle_lan_vice",
-        "danmaku_user_changed_bilingual",
-    ),
-    parameters = listOf("Z"),
     returnType = "V",
+    parameters = listOf("Z", "Z", "Z"),
+    customFingerprint = { methodDef, classDef ->
+        classDef.type == "Ltv/danmaku/biliplayerv2/service/interact/biz/InteractLayerService;" &&
+                methodDef.name == "recordSelectedSubtitle"
+    }
 )
