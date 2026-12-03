@@ -102,4 +102,24 @@ object OkHttpPatch {
         return hooks.find { it.shouldHookBefore(url, headers) }
             ?.hookBefore(url, headers) ?: Pair.create(url, headers)
     }
+
+    /**
+     * 9.21.0 ships OkHttp 4.x, where `Request.header(String): String?` no longer exists.
+     * Integrations do not link OkHttp, so read the header reflectively through Headers#get.
+     */
+    @Keep
+    @JvmStatic
+    fun getRequestHeader(request: Any?, name: String): String? = headerOf(request, name)
+
+    @Keep
+    @JvmStatic
+    fun getResponseHeader(response: Any?, name: String): String? = headerOf(response, name)
+
+    private fun headerOf(owner: Any?, name: String): String? {
+        owner ?: return null
+        return runCatching {
+            val headers = owner.javaClass.getMethod("headers").invoke(owner) ?: return null
+            headers.javaClass.getMethod("get", String::class.java).invoke(headers, name) as? String
+        }.getOrNull()
+    }
 }

@@ -14,7 +14,7 @@ import com.android.tools.smali.dexlib2.AccessFlags
 
 @Patch(
     name = "OkHttp",
-    description = "OkHttp网络请求响应Hook",
+    description = "OkHttp缃戠粶璇锋眰鍝嶅簲Hook",
     compatiblePackages = [
         CompatiblePackage(name = "tv.danmaku.bili"),
         CompatiblePackage(name = "tv.danmaku.bilibilihd"),
@@ -44,12 +44,12 @@ object OkHttpPatch : MultiMethodBytecodePatch(
             it.accessFlags = it.accessFlags.toPublic().removeFinal()
         }
         // println(0)
-        // 9.21.0: OkHttp internals were reshaped; skip the patch instead of failing the bundle.
         val urlField = requestClass.fields.firstOrNull { it.type == httpUrlClass.type } ?: return
         // println(1)
-        val requestHeaderMethod = requestClass.methods.firstOrNull {
-            it.returnType == "Ljava/lang/String;" && it.parameterTypes == listOf("Ljava/lang/String;")
-        } ?: return
+        // 9.21.0 (OkHttp 4.x): Request has no header(String):String?, only header(String,String);
+        // go through Headers via an integrations helper instead of a direct method reference.
+        val getRequestHeaderRef = "Lapp/revanced/bilibili/patches/okhttp/OkHttpPatch;->getRequestHeader(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/String;"
+        val getResponseHeaderRef = "Lapp/revanced/bilibili/patches/okhttp/OkHttpPatch;->getResponseHeader(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/String;"
         // println(2)
         val requestBodyField = requestClass.fields.firstOrNull { f ->
             context.findClass { it.type == f.type }?.immutableClass?.accessFlags?.isAbstract() ?: false
@@ -69,9 +69,6 @@ object OkHttpPatch : MultiMethodBytecodePatch(
         val responseClass = ResponseFingerprint.result?.mutableClass
             ?: throw ResponseFingerprint.exception
         responseClass.fields.forEach { it.accessFlags = it.accessFlags.removeFinal().toPublic() }
-        val responseHeaderMethod = responseClass.methods.first {
-            it.returnType == "Ljava/lang/String;" && it.parameterTypes == listOf("Ljava/lang/String;")
-        }
         // println(6)
         val requestField = responseClass.fields.first { it.type == requestClass.type }
         // println(7)
@@ -179,7 +176,7 @@ object OkHttpPatch : MultiMethodBytecodePatch(
             
                 const-string v3, "Content-Type"
             
-                invoke-virtual {v0, v3}, $responseHeaderMethod
+                invoke-static {v0, v3}, $getResponseHeaderRef
             
                 move-result-object v11
             
@@ -212,7 +209,7 @@ object OkHttpPatch : MultiMethodBytecodePatch(
                 :cond_2f
                 iget-object v12, v2, $requestBodyField
             
-                invoke-virtual {v2, v3}, $requestHeaderMethod
+                invoke-static {v2, v3}, $getRequestHeaderRef
             
                 move-result-object v3
             
@@ -248,7 +245,7 @@ object OkHttpPatch : MultiMethodBytecodePatch(
                 :goto_49
                 const-string v14, "Content-Encoding"
             
-                invoke-virtual {v2, v14}, $requestHeaderMethod
+                invoke-static {v2, v14}, $getRequestHeaderRef
             
                 move-result-object v15
             
@@ -290,7 +287,7 @@ object OkHttpPatch : MultiMethodBytecodePatch(
             
                 move-result-object v16
             
-                invoke-virtual {v0, v14}, $responseHeaderMethod
+                invoke-static {v0, v14}, $getResponseHeaderRef
             
                 move-result-object v17
             
