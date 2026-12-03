@@ -13,6 +13,7 @@ import app.revanced.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMu
 import app.revanced.patches.bilibili.misc.notification.fingerprints.HeadsetMediaSessionCallbackFingerprint
 import app.revanced.patches.bilibili.misc.notification.fingerprints.LiveNotificationHelperFingerprint
 import app.revanced.patches.bilibili.misc.notification.fingerprints.MediaSessionCallbackApi21Fingerprint
+import app.revanced.patches.bilibili.misc.notification.fingerprints.MediaControlAbFingerprint
 import app.revanced.patches.bilibili.misc.notification.fingerprints.NotificationStyleAbFingerprint
 import app.revanced.patches.bilibili.utils.*
 import app.revanced.util.exception
@@ -20,6 +21,8 @@ import app.revanced.util.findMutableMethodOf
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.AnnotationVisibility
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction22c
 import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction35c
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
@@ -38,17 +41,15 @@ object MusicNotificationPatch : BytecodePatch(
     fingerprints = setOf(
         LiveNotificationHelperFingerprint,
         NotificationStyleAbFingerprint,
+        MediaControlAbFingerprint,
         MediaSessionCallbackApi21Fingerprint,
         HeadsetMediaSessionCallbackFingerprint,
     )
 ) {
     override fun execute(context: BytecodeContext) {
-        // 9.21.0 host removed: NotificationStyleAbFingerprint no longer exists, skip instead of failing the whole bundle
-        if (NotificationStyleAbFingerprint.result == null) return
-
         val patchClass = context.findClass("Lapp/revanced/bilibili/patches/MusicNotificationPatch;")!!.mutableClass
 
-        NotificationStyleAbFingerprint.result?.mutableMethod?.addInstructionsWithLabels(
+        val abHooked = NotificationStyleAbFingerprint.result?.mutableMethod?.addInstructionsWithLabels(
             0, """
             invoke-static {}, $patchClass->enabled()Z
             move-result v0
@@ -58,7 +59,34 @@ object MusicNotificationPatch : BytecodePatch(
             :jump
             nop
         """.trimIndent()
-        ) ?: throw NotificationStyleAbFingerprint.exception
+        )
+        if (abHooked == null) {
+            // 9.21.0: the AB switch was renamed and now returns a boxed Boolean computed inside a
+            // device-decision lambda; force the decision there instead of returning early.
+            MediaControlAbFingerprint.result?.mutableMethod?.run {
+                val instructions = implementation!!.instructions.toList()
+                val abIndex = instructions.indexOfFirst { inst ->
+                    inst.opcode == Opcode.CONST_STRING &&
+                            (inst as ReferenceInstruction).reference.let {
+                                (it as StringReference).string == "dd_enable_system_media_control"
+                            }
+                }
+                if (abIndex < 0) throw MediaControlAbFingerprint.exception
+                val moveResultIndex = (abIndex..instructions.lastIndex).firstOrNull { i ->
+                    instructions[i].opcode == Opcode.MOVE_RESULT
+                } ?: throw MediaControlAbFingerprint.exception
+                addInstructionsWithLabels(
+                    moveResultIndex + 1, """
+                    invoke-static {}, $patchClass->enabled()Z
+                    move-result v1
+                    if-eqz v1, :jump
+                    const/4 v0, 0x1
+                    :jump
+                    nop
+                """.trimIndent()
+                )
+            } ?: throw MediaControlAbFingerprint.exception
+        }
 
         val onCreateNotificationMethod = patchClass.methods.first { it.name == "onCreateNotification" }
         arrayOf(

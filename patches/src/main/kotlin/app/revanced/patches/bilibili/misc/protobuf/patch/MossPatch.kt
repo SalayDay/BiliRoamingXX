@@ -25,8 +25,6 @@ import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction35c
 )
 object MossPatch : BytecodePatch(setOf(MossServiceFingerprint, MossMiddlewareGaiaFingerprint)) {
     override fun execute(context: BytecodeContext) {
-        // 9.21.0 host removed: MossMiddlewareGaiaFingerprint no longer exists, skip instead of failing the whole bundle
-        if (MossMiddlewareGaiaFingerprint.result == null) return
 
         MossServiceFingerprint.result?.mutableClass?.methods?.let { methods ->
             methods.find { it.name == "blockingUnaryCall" }?.run {
@@ -49,8 +47,10 @@ object MossPatch : BytecodePatch(setOf(MossServiceFingerprint, MossMiddlewareGai
                     nop
                 """.trimIndent()
                 )
+                // 9.21.0: MossServiceImp delegates to KMossServiceImp with invoke-virtual, so accept
+                // both interface and virtual calls here instead of assuming INVOKE_INTERFACE.
                 val invokeInst = implementation.instructions.findLast {
-                    it.opcode == Opcode.INVOKE_INTERFACE
+                    it.opcode == Opcode.INVOKE_INTERFACE || it.opcode == Opcode.INVOKE_VIRTUAL
                 } as Instruction35c
                 removeInstructions(implementation.instructions.size - 3, 3)
                 addInstructionsWithLabels(
@@ -78,7 +78,7 @@ object MossPatch : BytecodePatch(setOf(MossServiceFingerprint, MossMiddlewareGai
                 """.trimIndent()
                 )
                 val invokeIndex = implementation.instructions.indexOfLast {
-                    it.opcode == Opcode.INVOKE_INTERFACE
+                    it.opcode == Opcode.INVOKE_INTERFACE || it.opcode == Opcode.INVOKE_VIRTUAL
                 }
                 val moveExceptionIndex = implementation.instructions.indexOfLast {
                     it.opcode == Opcode.MOVE_EXCEPTION
@@ -119,6 +119,7 @@ object MossPatch : BytecodePatch(setOf(MossServiceFingerprint, MossMiddlewareGai
                 )
             }
         } ?: throw MossServiceFingerprint.exception
+        // 9.21.0: the Cronet bidirectional-stream classes are no longer shipped; hook them only when present.
         context.findClass("Lorg/chromium/net/impl/BidirectionalStreamBuilderImpl;")?.mutableClass?.run {
             val urlField = fields.first { it.name == "mUrl" }
             val requestHeadersField = fields.first { it.name == "mRequestHeaders" }
@@ -134,6 +135,6 @@ object MossPatch : BytecodePatch(setOf(MossServiceFingerprint, MossMiddlewareGai
                 iput-object v0, p0, $urlField
             """.trimIndent()
             )
-        } ?: throw PatchException("not found BidirectionalStreamBuilderImpl class")
+        }
     }
 }

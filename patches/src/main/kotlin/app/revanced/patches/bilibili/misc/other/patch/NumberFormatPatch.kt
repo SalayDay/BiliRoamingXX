@@ -2,6 +2,7 @@ package app.revanced.patches.bilibili.misc.other.patch
 
 import app.revanced.patcher.data.BytecodeContext
 import app.revanced.patcher.extensions.InstructionExtensions.addInstructions
+import app.revanced.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.revanced.patcher.patch.BytecodePatch
 import app.revanced.patcher.patch.annotation.CompatiblePackage
 import app.revanced.patcher.patch.annotation.Patch
@@ -24,8 +25,26 @@ object NumberFormatPatch : BytecodePatch(
     setOf(MineBindAccountStateFingerprint, SpaceBindAccountStateFingerprint)
 ) {
     override fun execute(context: BytecodeContext) {
-        // 9.21.0 host removed: MineBindAccountStateFingerprint no longer exists, skip instead of failing the whole bundle
-        if (MineBindAccountStateFingerprint.result == null) return
+        // 9.21.0 moved every counter into NumberFormat_androidKt.format$default(...), so hook the
+        // formatter instead of the (removed) mine-page bind method.
+        val formatterClass = context.findClass("Lkntr/base/localization/NumberFormat_androidKt;")
+        if (formatterClass != null) {
+            formatterClass.mutableClass.methods
+                .filter { it.name == "format\$default" || it.name == "format" }
+                .forEach { method ->
+                    method.addInstructionsWithLabels(
+                        0, """
+                        invoke-static {p0}, Lapp/revanced/bilibili/patches/NumberFormatPatch;->onFormat(Ljava/lang/Object;)Ljava/lang/String;
+                        move-result-object v0
+                        if-eqz v0, :jump
+                        return-object v0
+                        :jump
+                        nop
+                    """.trimIndent()
+                    )
+                }
+            return
+        }
 
         val numberFormatPatchClass = "Lapp/revanced/bilibili/patches/NumberFormatPatch;".toClassDef(context)
         val mineBindMethod = numberFormatPatchClass.methods.first { it.name == "onMineBindAccountState" }

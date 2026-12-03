@@ -13,6 +13,16 @@ import tv.danmaku.bili.ui.main2.api.AccountMine
 @Keep
 @SuppressLint("SetTextI18n")
 object NumberFormatPatch {
+    /**
+     * 9.21.0 renders every counter through NumberFormat_androidKt.format$default(...); returning a
+     * non-null value here short-circuits the original formatting so raw numbers are shown.
+     */
+    @JvmStatic
+    fun onFormat(value: Any?): String? {
+        if (!Settings.NumberFormat()) return null
+        return value?.toString()
+    }
+
     @JvmStatic
     fun onMineBindAccountState(fragment: Fragment, accountMine: AccountMine?) {
         if (!Settings.NumberFormat()) return
