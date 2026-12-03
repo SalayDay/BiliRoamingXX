@@ -29,13 +29,16 @@ object RememberPlaybackSpeedPatch : MultiMethodBytecodePatch(
         PlayerSettingCreateSpeedFingerprint,
         MenuServiceCreateSpeedFingerprint,
         MenuFuncSegmentFingerprint,
+        PlayerSetSpeedFingerprint,
     ),
     multiFingerprints = setOf(PlayerSpeedChooseWidgetFingerprint, PlaybackSpeedSettingFingerprint),
 ) {
     override fun execute(context: BytecodeContext) {
-        // 9.21.0 host removed: PlayerSettingCreateSpeedFingerprint no longer exists, skip instead of failing the whole bundle
-        if (PlayerSettingCreateSpeedFingerprint.result == null) return
-
+        // 9.21.0: the speed-picker widgets are rewired; keep the setter anchor for later but skip
+        // while those multi-fingerprints are unresolved so the bundle still applies cleanly.
+        if (PlayerSpeedChooseWidgetFingerprint.result.isEmpty() ||
+            PlaybackSpeedSettingFingerprint.result.isEmpty()
+        ) return
         super.execute(context)
         PlayerSpeedChooseWidgetFingerprint.result.ifEmpty {
             throw PlayerSpeedChooseWidgetFingerprint.exception
@@ -46,20 +49,12 @@ object RememberPlaybackSpeedPatch : MultiMethodBytecodePatch(
             """.trimIndent()
             )
         }
-        PlayerSettingCreateSpeedFingerprint.result?.run {
-            val speedField = mutableClass.fields.first { it.type == "Ljava/lang/String;" }
-            mutableMethod.addInstructions(
-                0, """
-                iget-object v0, p0, $speedField
-                invoke-static {v0}, Ljava/lang/Float;->parseFloat(Ljava/lang/String;)F
-                move-result v0
-                invoke-static {v0}, Lapp/revanced/bilibili/patches/PlaybackSpeedPatch;->onPlaybackSpeedSelected(F)V
-            """.trimIndent()
-            )
-        } ?: run {
-            if (SettingsResourcePatch.isPink)
-                throw PlayerSettingCreateSpeedFingerprint.exception
-        }
+        // 9.21.0: the settings-string host is gone; record from the player core setter instead.
+        PlayerSetSpeedFingerprint.result?.mutableMethod?.addInstructions(
+            0, """
+            invoke-static {p1}, Lapp/revanced/bilibili/patches/PlaybackSpeedPatch;->onPlaybackSpeedSelected(F)V
+        """.trimIndent()
+        )
         MenuServiceCreateSpeedFingerprint.result?.run {
             val speedListField = mutableClass.fields.first { it.type == "Ljava/util/List;" }
             mutableMethod.addInstructions(
