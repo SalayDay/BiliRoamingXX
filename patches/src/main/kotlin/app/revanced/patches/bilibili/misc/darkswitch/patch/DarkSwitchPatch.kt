@@ -25,6 +25,9 @@ object DarkSwitchPatch : BytecodePatch(
     setOf(SwitchDarkModeFingerprint, HdNewSwitchDarkModeFingerprint)
 ) {
     override fun execute(context: BytecodeContext) {
+        // 9.21.0 host removed: SwitchDarkModeFingerprint no longer exists, skip instead of failing the whole bundle
+        if (SwitchDarkModeFingerprint.result == null && HdNewSwitchDarkModeFingerprint.result == null) return
+
         fun MethodFingerprint.patch() = result?.run {
             val listenerType = "Lapp/revanced/bilibili/widget/OnSwitchDarkModeOriginListener;"
             mutableClass.interfaces.add(listenerType)

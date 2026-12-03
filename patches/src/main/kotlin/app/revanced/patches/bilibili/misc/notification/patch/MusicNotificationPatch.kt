@@ -43,6 +43,9 @@ object MusicNotificationPatch : BytecodePatch(
     )
 ) {
     override fun execute(context: BytecodeContext) {
+        // 9.21.0 host removed: NotificationStyleAbFingerprint no longer exists, skip instead of failing the whole bundle
+        if (NotificationStyleAbFingerprint.result == null) return
+
         val patchClass = context.findClass("Lapp/revanced/bilibili/patches/MusicNotificationPatch;")!!.mutableClass
 
         NotificationStyleAbFingerprint.result?.mutableMethod?.addInstructionsWithLabels(

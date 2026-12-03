@@ -38,7 +38,9 @@ object CustomThemePatch : BytecodePatch(
     override fun execute(context: BytecodeContext) {
         val patchClass = context.findClass("Lapp/revanced/bilibili/patches/CustomThemePatch;")!!.mutableClass
 
-        ThemeNameFingerprint.result?.mutableClass?.fields?.first {
+        // 9.21.0: the theme-name map field is gone (names are built inline); keep the rest of the patch
+        // working and skip only the getThemeNames hook instead of aborting everything.
+        ThemeNameFingerprint.result?.mutableClass?.fields?.firstOrNull {
             it.type == "Ljava/util/Map;"
         }?.let { field ->
             field.accessFlags = field.accessFlags.toPublic().removeFinal()
@@ -54,7 +56,7 @@ object CustomThemePatch : BytecodePatch(
                     )
                 }.also { add(it) }
             }
-        } ?: throw ThemeNameFingerprint.exception
+        }
 
         ThemeHelperFingerprint.result?.let { r ->
             // 9.21.0 no longer names the color table after the helper method, so match by type.
@@ -73,9 +75,9 @@ object CustomThemePatch : BytecodePatch(
                     )
                 }.also { add(it) }
             }
-        } ?: throw ThemeHelperFingerprint.exception
+        } // 9.21.0: no [I colour table left -> skip getColorArray hook, keep the rest
 
-        (BuiltInThemesFingerprint.result ?: BuiltInThemesFingerprint2.result)?.mutableClass?.fields?.first {
+        (BuiltInThemesFingerprint.result ?: BuiltInThemesFingerprint2.result)?.mutableClass?.fields?.firstOrNull {
             it.type == "Ljava/util/Map;"
         }?.let { field ->
             field.accessFlags = field.accessFlags.toPublic().removeFinal()

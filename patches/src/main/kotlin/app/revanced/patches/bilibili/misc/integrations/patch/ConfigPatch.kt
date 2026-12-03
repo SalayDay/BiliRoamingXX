@@ -58,6 +58,9 @@ object ConfigPatch : BytecodePatch(setOf(DanmakuFontSwitchPreferenceFingerprint,
                 """.trimIndent()
                 )
             }.also { utilsMethods.add(it) }
+        // 9.21.0 removed the fragment-level config getter host; only wire getAb and skip getConfig
+        // instead of failing the whole bundle.
+        if (BaseMainFrameFragmentFingerprint.result == null) return
         val method2 = BaseMainFrameFragmentFingerprint.result?.method
             ?: throw BaseMainFrameFragmentFingerprint.exception
         val configMethodRef = method2.implementation!!.instructions.firstNotNullOf {

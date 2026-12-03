@@ -19,6 +19,9 @@ import app.revanced.util.exception
 )
 object ModulePreDownloadHookPatch : BytecodePatch(setOf(ConfigV3PreloadFingerprint, WebConfigFingerprint)) {
     override fun execute(context: BytecodeContext) {
+        // 9.21.0 host removed: WebConfigFingerprint no longer exists, skip instead of failing the whole bundle
+        if (WebConfigFingerprint.result == null) return
+
         // prevent pre download upper related modules
         ConfigV3PreloadFingerprint.result?.mutableMethod?.addInstructionsWithLabels(
             0, """

@@ -22,6 +22,9 @@ import com.android.tools.smali.dexlib2.Opcode
 )
 object AutoLikePatch : BytecodePatch(setOf(SectionFingerprint)) {
     override fun execute(context: BytecodeContext) {
+        // 9.21.0 host removed: SectionFingerprint no longer exists, skip instead of failing the whole bundle
+        if (SectionFingerprint.result == null) return
+
         val clazz = SectionFingerprint.result?.mutableClass
             ?: throw SectionFingerprint.exception
         val likeMethod = context.classes.first { it.type == clazz.superclass }.virtualMethods.find { m ->

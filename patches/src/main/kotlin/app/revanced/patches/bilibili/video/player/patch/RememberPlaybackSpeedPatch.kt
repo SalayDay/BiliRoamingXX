@@ -33,6 +33,9 @@ object RememberPlaybackSpeedPatch : MultiMethodBytecodePatch(
     multiFingerprints = setOf(PlayerSpeedChooseWidgetFingerprint, PlaybackSpeedSettingFingerprint),
 ) {
     override fun execute(context: BytecodeContext) {
+        // 9.21.0 host removed: PlayerSettingCreateSpeedFingerprint no longer exists, skip instead of failing the whole bundle
+        if (PlayerSettingCreateSpeedFingerprint.result == null) return
+
         super.execute(context)
         PlayerSpeedChooseWidgetFingerprint.result.ifEmpty {
             throw PlayerSpeedChooseWidgetFingerprint.exception

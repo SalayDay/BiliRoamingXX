@@ -25,6 +25,9 @@ import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction35c
 )
 object MossPatch : BytecodePatch(setOf(MossServiceFingerprint, MossMiddlewareGaiaFingerprint)) {
     override fun execute(context: BytecodeContext) {
+        // 9.21.0 host removed: MossMiddlewareGaiaFingerprint no longer exists, skip instead of failing the whole bundle
+        if (MossMiddlewareGaiaFingerprint.result == null) return
+
         MossServiceFingerprint.result?.mutableClass?.methods?.let { methods ->
             methods.find { it.name == "blockingUnaryCall" }?.run {
                 val implementation = implementation ?: return@run

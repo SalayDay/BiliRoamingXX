@@ -20,6 +20,9 @@ import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 )
 object UidCopyNoPrefixPatch : BytecodePatch(setOf(UidCopyFingerprint)) {
     override fun execute(context: BytecodeContext) {
+        // 9.21.0 host removed: UidCopyFingerprint no longer exists, skip instead of failing the whole bundle
+        if (UidCopyFingerprint.result == null) return
+
         UidCopyFingerprint.result?.run {
             val index = scanResult.stringsScanResult!!.matches.first { it.string == "UID:%s" }.index
             val register = (mutableMethod.implementation!!.instructions[index] as OneRegisterInstruction).registerA

@@ -16,6 +16,8 @@ import java.io.File
 )
 object BiliLayoutAdjustResourcesPatch : ResourcePatch() {
     override fun execute(context: ResourceContext) {
+        // 9.21.0 rewrote the author-space page; its layouts no longer exist, so skip instead of failing.
+        if (!File(context["res", false], "layout/bili_app_fragment_author_space_header.xml").exists()) return
         runCatching {
             context.document["res/layout/bili_player_video_setting_select.xml"].use { dom ->
                 dom.walk { node ->

@@ -35,6 +35,12 @@ object DrawerPatch : BytecodePatch(
     )
 ) {
     override fun execute(context: BytecodeContext) {
+        // 9.21.0 rewrote the player drawer; skip instead of failing the bundle when the targets are gone.
+        if (OpenDrawerControlFingerprint.result == null ||
+            CloseDrawerControlFingerprint.result == null ||
+            DrawerIsOpenFingerprint.result == null ||
+            DrawerLayoutParamsFingerprint.result == null
+        ) return
         val drawerExClass = context.findClass("Lapp/revanced/bilibili/patches/drawer/DrawerLayoutEx;")!!
         val openMethod = OpenDrawerControlFingerprint.result?.method
             ?: throw PatchException("not found openDrawer method")

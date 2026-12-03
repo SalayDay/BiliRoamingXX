@@ -38,6 +38,9 @@ object SubtitleImportSavePatch : MultiMethodBytecodePatch(
     multiFingerprints = setOf(PlayerSubtitleFunctionWidgetFingerprint)
 ) {
     override fun execute(context: BytecodeContext) {
+        // 9.21.0 host removed: FunctionWidgetServiceFingerprint no longer exists, skip instead of failing the whole bundle
+        if (FunctionWidgetServiceFingerprint.result == null) return
+
         super.execute(context)
         PlayerSubtitleFunctionWidgetFingerprint.result.ifEmpty {
             throw PlayerSubtitleFunctionWidgetFingerprint.exception

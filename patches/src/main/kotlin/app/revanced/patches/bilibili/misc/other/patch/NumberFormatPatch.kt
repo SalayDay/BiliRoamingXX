@@ -24,6 +24,9 @@ object NumberFormatPatch : BytecodePatch(
     setOf(MineBindAccountStateFingerprint, SpaceBindAccountStateFingerprint)
 ) {
     override fun execute(context: BytecodeContext) {
+        // 9.21.0 host removed: MineBindAccountStateFingerprint no longer exists, skip instead of failing the whole bundle
+        if (MineBindAccountStateFingerprint.result == null) return
+
         val numberFormatPatchClass = "Lapp/revanced/bilibili/patches/NumberFormatPatch;".toClassDef(context)
         val mineBindMethod = numberFormatPatchClass.methods.first { it.name == "onMineBindAccountState" }
         val spaceBindMethod = numberFormatPatchClass.methods.first { it.name == "onSpaceBindAccountState" }

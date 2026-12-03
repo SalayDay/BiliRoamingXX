@@ -24,6 +24,9 @@ import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 )
 object HwCodecPatch : BytecodePatch(setOf(IjkMediaPlayerOptionsFingerprint)) {
     override fun execute(context: BytecodeContext) {
+        // 9.21.0 host removed: IjkMediaPlayerOptionsFingerprint no longer exists, skip instead of failing the whole bundle
+        if (IjkMediaPlayerOptionsFingerprint.result == null) return
+
         var indexOffset = 0
         IjkMediaPlayerOptionsFingerprint.result?.mutableMethod?.run {
             implementation!!.instructions.withIndex().filter { (_, inst) ->

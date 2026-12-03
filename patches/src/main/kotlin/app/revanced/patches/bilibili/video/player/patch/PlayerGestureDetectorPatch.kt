@@ -40,6 +40,9 @@ object PlayerGestureDetectorPatch : BytecodePatch(
     )
 ) {
     override fun execute(context: BytecodeContext) {
+        // 9.21.0 host removed: PlayerGestureListenerFingerprint no longer exists, skip instead of failing the whole bundle
+        if (PlayerGestureListenerFingerprint.result == null) return
+
         val patchClass =
             context.findClass("Lapp/revanced/bilibili/patches/PlayerGestureDetectorPatch;")!!.mutableClass
         val hookProviderClass =

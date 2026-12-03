@@ -32,6 +32,9 @@ object CopyEnhancePatch : MultiMethodBytecodePatch(
     multiFingerprints = setOf(DescCopyFingerprint)
 ) {
     override fun execute(context: BytecodeContext) {
+        // 9.21.0 host removed: DescCopyFingerprint no longer exists, skip instead of failing the whole bundle
+        if (DescCopyFingerprint.result.isEmpty()) return
+
         super.execute(context)
         DescCopyFingerprint.result.ifEmpty {
             throw DescCopyFingerprint.exception

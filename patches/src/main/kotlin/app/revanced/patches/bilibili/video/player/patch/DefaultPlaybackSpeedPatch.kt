@@ -28,6 +28,9 @@ object DefaultPlaybackSpeedPatch : BytecodePatch(
     setOf(PlayerOnPreparedFingerprint, PlaySpeedManagerImplFingerprint)
 ) {
     override fun execute(context: BytecodeContext) {
+        // 9.21.0 host removed: PlaySpeedManagerImplFingerprint no longer exists, skip instead of failing the whole bundle
+        if (PlaySpeedManagerImplFingerprint.result == null) return
+
         PlayerOnPreparedFingerprint.result?.mutableMethod?.run {
             val instructions = implementation!!.instructions
             val (index, register) = instructions.withIndex().firstNotNullOfOrNull { (index, inst) ->

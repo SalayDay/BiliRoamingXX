@@ -21,12 +21,17 @@ import java.io.File
 object BiliLibraryPatch : RawResourcePatch() {
     override fun execute(context: ResourceContext) {
         listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64").forEach { arch ->
-            val soDir = context["lib/$arch/libc++_shared.so", true].takeIf { it.isFile }?.parentFile
+            // 9.21.0: the split/ABI layout may be absent after decoding; skip that arch instead of failing.
+            val soDir = runCatching {
+                context["lib/$arch/libc++_shared.so", true].takeIf { it.isFile }?.parentFile
+            }.getOrNull()
             if (soDir != null) {
                 val soName = "libbiliroamingx.so"
-                File(soDir, soName).outputStream().use { output ->
-                    bundledResource("bilibili/lib/$arch/$soName").use { input ->
-                        input.copyTo(output)
+                runCatching {
+                    File(soDir, soName).outputStream().use { output ->
+                        bundledResource("bilibili/lib/$arch/$soName").use { input ->
+                            input.copyTo(output)
+                        }
                     }
                 }
             }

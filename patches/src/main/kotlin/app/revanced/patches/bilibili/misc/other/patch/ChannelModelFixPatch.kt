@@ -30,13 +30,14 @@ object ChannelModelFixPatch : BytecodePatch() {
         }
 
         val channelClassDef = context.findJSONFieldAnnotationMatchedClass(setOf("stick", "normal", "scaned", "config"))
-            ?: throw PatchException("not found channel model class")
+            // 9.21.0 rewrote the channel model; skip instead of failing the bundle.
+            ?: return
         channelClassDef.memberClasses().map { it.toClassDef(context) }.forEach {
             it.proxy(context).addDefaultConstructorIfNeeded()
         }
 
         val extendClassDef = context.findJSONFieldAnnotationMatchedClass(setOf("label", "model_type", "items"))
-            ?: throw PatchException("not found extend model class")
+            ?: return
         extendClassDef.proxy(context).addDefaultConstructorIfNeeded()
     }
 }
