@@ -32,13 +32,14 @@ object CacheRedirectPatch : MultiMethodBytecodePatch(
 ) {
     override fun execute(context: BytecodeContext) {
         super.execute(context)
-        // 9.21.0: the OGV download menu host and its layout mapping are gone; skip early.
-        if (OnOgvDownloadFingerprint.result.isEmpty()) return
         val dialogMenuLayoutName = if (SettingsResourcePatch.isHd) {
             "bili_app_list_item_super_menu_hd_right_dialog_menu"
         } else {
             "bili_app_list_item_super_menu_dialog_menu"
         }
+        // 9.21.0: the super-menu dialog layout/entry may be gone; treat this section as optional
+        // and keep the theseus / unite download hooks below working.
+        runCatching {
         val dialogMenuLayoutId = ResourceMappingPatch.resourceMappings.first {
             it.type == "layout" && it.name == dialogMenuLayoutName
         }.id
@@ -77,8 +78,9 @@ object CacheRedirectPatch : MultiMethodBytecodePatch(
                 }.also { methods.add(it) }
             }
         }
-        // 9.21.0: the OGV download menu host is gone; skip instead of failing the bundle.
-        if (OnOgvDownloadFingerprint.result.isEmpty()) return
+        }
+        // 9.21.0: the (Context, OGVCacheFromType) host is gone, but the theseus / unite download
+        // hooks below still exist, so only this section is skipped.
         OnOgvDownloadFingerprint.result.forEach { r ->
             val originMethod = r.mutableMethod
             originMethod.cloneMutable(registerCount = 4, clearImplementation = true).apply {
