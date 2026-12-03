@@ -24,15 +24,15 @@ object BiliLibraryPatch : RawResourcePatch() {
             // 9.21.0: the split/ABI layout may be absent after decoding; skip that arch instead of failing.
             val soDir = runCatching {
                 context["lib/$arch/libc++_shared.so", true].takeIf { it.isFile }?.parentFile
-            }.getOrNull()
-            if (soDir != null) {
-                val soName = "libbiliroamingx.so"
-                runCatching {
-                    File(soDir, soName).outputStream().use { output ->
-                        bundledResource("bilibili/lib/$arch/$soName").use { input ->
-                            input.copyTo(output)
-                        }
-                    }
+            }.getOrNull() ?: return@forEach
+            val soName = "libbiliroamingx.so"
+            // Do not truncate the existing file before we know we have something to write: the
+            // integrations APK already ships this .so, and an empty stub would break loading.
+            val input = runCatching { bundledResource("bilibili/lib/$arch/$soName") }.getOrNull()
+                ?: return@forEach
+            runCatching {
+                input.use {
+                    File(soDir, soName).outputStream().use { output -> it.copyTo(output) }
                 }
             }
         }
