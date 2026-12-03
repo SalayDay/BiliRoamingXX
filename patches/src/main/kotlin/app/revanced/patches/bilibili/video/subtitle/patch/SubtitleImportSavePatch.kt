@@ -38,9 +38,9 @@ object SubtitleImportSavePatch : MultiMethodBytecodePatch(
     multiFingerprints = setOf(PlayerSubtitleFunctionWidgetFingerprint)
 ) {
     override fun execute(context: BytecodeContext) {
-        // 9.21.0 host removed: FunctionWidgetServiceFingerprint no longer exists, skip instead of failing the whole bundle
-        if (FunctionWidgetServiceFingerprint.result == null) return
-
+        // 9.21.0: the "record selected subtitle" hook moved out of the (Z)V host; skip while we
+        // have no reliable anchor for it (the rest of this patch is already adapted).
+        if (RecordSelectedSubtitleFingerprint.result == null) return
         super.execute(context)
         PlayerSubtitleFunctionWidgetFingerprint.result.ifEmpty {
             throw PlayerSubtitleFunctionWidgetFingerprint.exception

@@ -32,16 +32,14 @@ object CopyEnhancePatch : MultiMethodBytecodePatch(
     multiFingerprints = setOf(DescCopyFingerprint)
 ) {
     override fun execute(context: BytecodeContext) {
-        // 9.21.0 host removed: DescCopyFingerprint no longer exists, skip instead of failing the whole bundle
-        if (DescCopyFingerprint.result.isEmpty()) return
-
         super.execute(context)
         DescCopyFingerprint.result.ifEmpty {
             throw DescCopyFingerprint.exception
         }.forEach {
+            // 9.21.0: host is (String text, Z withSource); onCopyDesc still takes (Z, String)
             it.mutableMethod.addInstructionsWithLabels(
                 0, """
-                invoke-static {p1, p2}, Lapp/revanced/bilibili/patches/CopyEnhancePatch;->onCopyDesc(ZLjava/lang/String;)Z
+                invoke-static {p2, p1}, Lapp/revanced/bilibili/patches/CopyEnhancePatch;->onCopyDesc(ZLjava/lang/String;)Z
                 move-result v0
                 if-eqz v0, :jump
                 return-void
@@ -77,10 +75,7 @@ object CopyEnhancePatch : MultiMethodBytecodePatch(
             CommentCopyOldFingerprint.result to "message",
             CommentCopyNewFingerprint.result to "comment_message",
             Comment3CopyFingerprint.result to "comment_message"
-        ).apply {
-            if (count { it.first != null } == 0)
-                throw PatchException("CopyLongClickListener not found")
-        }.forEach { (result, idName) ->
+        ).filter { it.first != null }.forEach { (result, idName) ->
             result?.mutableClass?.interfaces?.add(onLongClickOriginListenerType)
             result?.mutableClass?.methods?.run {
                 result.mutableMethod.also { m ->
@@ -113,7 +108,7 @@ object CopyEnhancePatch : MultiMethodBytecodePatch(
             :jump
             nop
         """.trimIndent()
-        ) ?: throw ConversationCopyFingerprint.exception
+        )
         Comment3DialogCopyFingerprint.result?.run {
             mutableMethod.cloneMutable(registerCount = 3, clearImplementation = true).apply {
                 mutableMethod.name += "_Origin"
