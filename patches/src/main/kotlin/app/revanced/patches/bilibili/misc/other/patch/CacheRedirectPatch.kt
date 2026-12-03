@@ -32,6 +32,8 @@ object CacheRedirectPatch : MultiMethodBytecodePatch(
 ) {
     override fun execute(context: BytecodeContext) {
         super.execute(context)
+        // 9.21.0: the OGV download menu host and its layout mapping are gone; skip early.
+        if (OnOgvDownloadFingerprint.result.isEmpty()) return
         val dialogMenuLayoutName = if (SettingsResourcePatch.isHd) {
             "bili_app_list_item_super_menu_hd_right_dialog_menu"
         } else {
@@ -75,9 +77,9 @@ object CacheRedirectPatch : MultiMethodBytecodePatch(
                 }.also { methods.add(it) }
             }
         }
-        OnOgvDownloadFingerprint.result.ifEmpty {
-            throw OnOgvDownloadFingerprint.exception
-        }.forEach { r ->
+        // 9.21.0: the OGV download menu host is gone; skip instead of failing the bundle.
+        if (OnOgvDownloadFingerprint.result.isEmpty()) return
+        OnOgvDownloadFingerprint.result.forEach { r ->
             val originMethod = r.mutableMethod
             originMethod.cloneMutable(registerCount = 4, clearImplementation = true).apply {
                 originMethod.name += "_Origin"

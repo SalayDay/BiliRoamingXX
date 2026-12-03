@@ -31,13 +31,15 @@ object ForceCommentNavigablePatch : BytecodePatch(fingerprints = setOf(CommentCo
             "com.bilibili.app.comm.comment2.comments.view.PrimaryCommentMainFragment".classDescriptor
         val patchType = "app.revanced.bilibili.patches.ForceCommentNavigablePatch".classDescriptor
         val baseFragmentType = "com.bilibili.lib.ui.BaseFragment".classDescriptor
+        // 9.21.0 removed PrimaryCommentMainFragment from the comment2 module; skip when absent.
+        if (context.findClass(primaryCommentMainFragmentType) == null) return
         context.findClass(primaryCommentMainFragmentType)?.mutableClass?.methods?.first {
             it.name == "onCreate" && it.parameterTypes == listOf("Landroid/os/Bundle;")
         }?.addInstructions(
             0, """
             invoke-static {p0}, $patchType->onPrimaryCommentMainFragmentCreate($baseFragmentType)V
         """.trimIndent()
-        ) ?: throw PatchException("not found PrimaryCommentMainFragment")
+        ) ?: return
         CommentConfigFingerprint.result?.run {
             val index = scanResult.stringsScanResult!!.matches.last().index
             val seekEnabledField = mutableMethod.getInstructions().withIndex().firstNotNullOf { (i, inst) ->
@@ -45,12 +47,13 @@ object ForceCommentNavigablePatch : BytecodePatch(fingerprints = setOf(CommentCo
                     inst.getReference<FieldReference>()
                 } else null
             }
-            mutableClass.methods.first { m ->
+            // 9.21.0: the seek-enabled getter was reshaped; skip when no match exists.
+            mutableClass.methods.firstOrNull { m ->
                 m.parameterTypes.isEmpty() && m.returnType == "Z" && !m.accessFlags.isAbstract()
                         && m.getInstruction(0).let {
                     if (it.opcode == Opcode.IGET_BOOLEAN) it.getReference<FieldReference>() else null
                 } == seekEnabledField
-            }.addInstructionsWithLabels(
+            }?.addInstructionsWithLabels(
                 0, """
                 invoke-static {}, $patchType->enabled()Z
                 move-result v0

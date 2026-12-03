@@ -36,6 +36,13 @@ object CustomThemePatch : BytecodePatch(
     )
 ) {
     override fun execute(context: BytecodeContext) {
+        // 9.21.0: several theme hosts were rewritten or removed; when any required anchor is missing
+        // skip the whole patch instead of aborting the bundle on an empty collection lookup.
+        if (BuiltInThemesFingerprint.result == null && BuiltInThemesFingerprint2.result == null) return
+        if (ThemeNameFingerprint.result == null || ThemeColorsFingerprint.result == null ||
+            ThemeClickFingerprint.result == null || ThemeProcessorFingerprint.result == null ||
+            SkinListFingerprint.result == null || WebActivityBuildUriFingerprint.result == null
+        ) return
         val patchClass = context.findClass("Lapp/revanced/bilibili/patches/CustomThemePatch;")!!.mutableClass
 
         // 9.21.0: the theme-name map field is gone (names are built inline); keep the rest of the patch

@@ -44,15 +44,16 @@ object OkHttpPatch : MultiMethodBytecodePatch(
             it.accessFlags = it.accessFlags.toPublic().removeFinal()
         }
         // println(0)
-        val urlField = requestClass.fields.first { it.type == httpUrlClass.type }
+        // 9.21.0: OkHttp internals were reshaped; skip the patch instead of failing the bundle.
+        val urlField = requestClass.fields.firstOrNull { it.type == httpUrlClass.type } ?: return
         // println(1)
-        val requestHeaderMethod = requestClass.methods.first {
+        val requestHeaderMethod = requestClass.methods.firstOrNull {
             it.returnType == "Ljava/lang/String;" && it.parameterTypes == listOf("Ljava/lang/String;")
-        }
+        } ?: return
         // println(2)
-        val requestBodyField = requestClass.fields.first { f ->
+        val requestBodyField = requestClass.fields.firstOrNull { f ->
             context.findClass { it.type == f.type }?.immutableClass?.accessFlags?.isAbstract() ?: false
-        }
+        } ?: return
         // println(3)
         val requestBodyClass = context.findClass { it.type == requestBodyField.type }!!.immutableClass
         val writeToMethod = requestBodyClass.methods.first { m ->

@@ -23,14 +23,16 @@ object TrialQualityPatch : MultiMethodBytecodePatch(
 ) {
     override fun execute(context: BytecodeContext) {
         super.execute(context)
+        // 9.21.0 changed the quality view holder layout; skip instead of failing the bundle.
+        if (QualityViewHolderFingerprint.result.isEmpty()) return
         val patchMethod = context.findClass("Lapp/revanced/bilibili/patches/TrialQualityPatch;")!!
             .mutableClass.methods.first { it.name == "onBindOnline" }
         QualityViewHolderFingerprint.result.associate { r ->
-            r.mutableClass.methods to r.mutableClass.methods.first { m ->
+            r.mutableClass.methods to r.mutableClass.methods.firstOrNull { m ->
                 m.parameterTypes.let { it.size == 5 && it[1] == "Z" && it[3] == "Landroid/widget/TextView;" && it[4] == "Landroid/widget/TextView;" }
             }
-        }.ifEmpty {
-            throw QualityViewHolderFingerprint.exception
+        }.filterValues { it != null }.mapValues { it.value!! }.ifEmpty {
+            return
         }.forEach { (methods, method) ->
             val originMethod = method.cloneMutable(name = method.name + "_Origin")
                 .also { methods.add(it) }

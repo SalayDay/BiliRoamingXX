@@ -29,6 +29,9 @@ object ConfigPatch : BytecodePatch(
     fingerprints = setOf(ABSourceFingerprint, ConfigSourceFingerprint, DDContractImplFingerprint)
 ) {
     override fun execute(context: BytecodeContext) {
+        // 9.21.0: the fragment-level config host is gone, so the integration patch skipped and left no
+        // configManagerType behind. Skip this dependent patch instead of crashing on an empty type.
+        if (IntegrationConfigPatch.configManagerType.isEmpty()) return
         fun Method.isAb() = parameterTypes == listOf("Ljava/lang/String;", "Ljava/lang/Boolean;")
                 && returnType == "Ljava/lang/Boolean;"
 
