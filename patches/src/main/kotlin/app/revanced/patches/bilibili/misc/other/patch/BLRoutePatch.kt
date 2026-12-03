@@ -6,7 +6,6 @@ import app.revanced.patcher.patch.BytecodePatch
 import app.revanced.patcher.patch.annotation.CompatiblePackage
 import app.revanced.patcher.patch.annotation.Patch
 import app.revanced.patches.bilibili.misc.other.fingerprints.BLRouteBuilderFingerprint
-import app.revanced.patches.bilibili.misc.other.fingerprints.RouteRequestFingerprint
 import app.revanced.patches.bilibili.utils.cloneMutable
 import app.revanced.patches.bilibili.utils.isPublic
 import app.revanced.patches.bilibili.utils.isStatic
@@ -21,25 +20,21 @@ import app.revanced.util.exception
         CompatiblePackage(name = "com.bilibili.app.in")
     ]
 )
-object BLRoutePatch : BytecodePatch(setOf(BLRouteBuilderFingerprint, RouteRequestFingerprint)) {
+object BLRoutePatch : BytecodePatch(setOf(BLRouteBuilderFingerprint)) {
     override fun execute(context: BytecodeContext) {
-        BLRouteBuilderFingerprint.result?.mutableClass?.methods?.find { m ->
-            m.name == "<init>" && m.parameterTypes.let { it.size == 1 && it[0] == "Landroid/net/Uri;" }
+        // 9.21.0 unifies the former Builder/RouteRequest hook into RouteRequest(Uri).
+        // Both old fingerprints used to identify separate classes; the new one identifies the
+        // RouteRequest.toString method, whose class has the Uri constructor we need.
+        val result = BLRouteBuilderFingerprint.result
+            ?: throw BLRouteBuilderFingerprint.exception
+        result.mutableClass.methods.find { m ->
+            m.name == "<init>" && m.parameterTypes == listOf("Landroid/net/Uri;")
         }?.addInstructions(
             0, """
             invoke-static {p1}, Lapp/revanced/bilibili/patches/BLRoutePatch;->intercept(Landroid/net/Uri;)Landroid/net/Uri;
             move-result-object p1
         """.trimIndent()
         ) ?: throw BLRouteBuilderFingerprint.exception
-        val result = RouteRequestFingerprint.result
-        result?.mutableClass?.methods?.find { m ->
-            m.name == "<init>" && m.parameterTypes.let { it.size == 2 && it[0] == "Landroid/net/Uri;" }
-        }?.addInstructions(
-            0, """
-            invoke-static {p1}, Lapp/revanced/bilibili/patches/BLRoutePatch;->intercept(Landroid/net/Uri;)Landroid/net/Uri;
-            move-result-object p1
-        """.trimIndent()
-        ) ?: throw RouteRequestFingerprint.exception
         val routeToMethod = context.classes.asSequence().flatMap { it.methods }.first { m ->
             m.accessFlags.let { it.isStatic() && it.isPublic() }
                     && m.parameterTypes == listOf(

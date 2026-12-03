@@ -32,12 +32,16 @@ object PlayerToastPatch : BytecodePatch(setOf(ShowPlayerToastFingerprint)) {
     override fun execute(context: BytecodeContext) {
         ShowPlayerToastFingerprint.result?.run {
             toastServiceInterfaceName = mutableClass.interfaces.first()
-            showToastMethodName = mutableClass.methods.first { m ->
-                m.accessFlags.let { !it.isStatic() && it.isPublic() }
-                        && (m.implementation?.instructions?.any { inst ->
+            // 9.21.0: the public wrapper may delegate through invoke-virtual instead of invoke-direct,
+            // so fall back to the sibling (PlayerToast)V method when the direct-delegate scan misses.
+            val sameSignature = mutableClass.methods.filter {
+                !it.accessFlags.isStatic() && it.parameterTypes == mutableMethod.parameterTypes
+            }
+            showToastMethodName = (sameSignature.firstOrNull { m ->
+                m.implementation?.instructions?.any { inst ->
                     inst.opcode == Opcode.INVOKE_DIRECT && (inst as BuilderInstruction35c).reference == mutableMethod
-                } ?: false)
-            }.name
+                } ?: false
+            } ?: sameSignature.firstOrNull { it.name != mutableMethod.name } ?: mutableMethod).name
             mutableMethod.addInstructionsWithLabels(
                 0, """
                 invoke-static {p1}, Lapp/revanced/bilibili/patches/PlayerToastPatch;->onShow(Ltv/danmaku/biliplayerv2/widget/toast/PlayerToast;)Z

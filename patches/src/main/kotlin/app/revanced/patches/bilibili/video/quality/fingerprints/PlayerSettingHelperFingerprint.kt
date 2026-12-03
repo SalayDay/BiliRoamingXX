@@ -4,5 +4,6 @@ import app.revanced.patcher.fingerprint.MethodFingerprint
 
 object PlayerSettingHelperFingerprint : MethodFingerprint(
     returnType = "I",
-    strings = listOf("PlayerSettingHelper", "get free data failed")
+    // 9.21.0: 日志串 "get free data failed" 已不存在；仅靠类名字符串即可唯一定位（Ll212;->a()I）
+    strings = listOf("PlayerSettingHelper")
 )

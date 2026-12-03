@@ -57,7 +57,8 @@ object CustomThemePatch : BytecodePatch(
         } ?: throw ThemeNameFingerprint.exception
 
         ThemeHelperFingerprint.result?.let { r ->
-            r.mutableClass.fields.first { it.name == r.method.name }
+            // 9.21.0 no longer names the color table after the helper method, so match by type.
+            r.mutableClass.fields.firstOrNull { it.type == "[I" }
         }?.let { field ->
             field.accessFlags = field.accessFlags.toPublic().removeFinal()
             patchClass.methods.run {

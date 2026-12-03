@@ -21,7 +21,8 @@ import app.revanced.util.exception
 object BLogPatch : BytecodePatch(setOf(LogcatAdapterFingerprint)) {
     override fun execute(context: BytecodeContext) {
         LogcatAdapterFingerprint.result?.mutableClass?.methods?.run {
-            val origMethod = first { it.returnType == "Z" && it.parameterTypes == listOf("I", "Ljava/lang/String;") }
+            // 9.21.0: isLoggable 由 (I,Ljava/lang/String;)Z 简化为 (I)Z
+            val origMethod = first { it.returnType == "Z" && it.parameterTypes == listOf("I") }
             origMethod.cloneMutable(registerCount = 4, clearImplementation = true).apply {
                 origMethod.name += "_Origin"
                 addInstructionsWithLabels(
@@ -31,7 +32,7 @@ object BLogPatch : BytecodePatch(setOf(LogcatAdapterFingerprint)) {
                     if-eqz v0, :jump
                     goto :return
                     :jump
-                    invoke-virtual {p0, p1, p2}, $origMethod
+                    invoke-virtual {p0, p1}, $origMethod
                     move-result v0
                     :return
                     return v0
